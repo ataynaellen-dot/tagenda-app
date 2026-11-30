@@ -225,12 +225,7 @@ const brl=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL
 const uid=()=>Math.random().toString(36).slice(2,9);
 const KEY='calma-v1';
 let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!Array.isArray(S.items))S={items:[
- {id:uid(),t:'agenda',title:'Reunião com a Carol',date:today,time:'14:00'},
- {id:uid(),t:'agenda',title:'Academia',date:plus(1),time:'07:00'},
- {id:uid(),t:'tarefa',title:'Pagar a conta de luz',date:plus(3)},
- {id:uid(),t:'habito',title:'Beber 2 litros de água',days:[]},
- {id:uid(),t:'mercado',title:'Leite'},{id:uid(),t:'gasto',title:'Almoço',val:38.5,date:today}]};
+if(!S||!Array.isArray(S.items))S={items:[]};
 let cur=null;try{cur=(localStorage.getItem('tagenda-user')||'').trim().toLowerCase()||null}catch(e){}
 const UB=()=>{S.byUser=S.byUser||{};const k=cur||'_';return S.byUser[k]=S.byUser[k]||{}};
 const isAuthed=()=>!!cur&&S.items.some(i=>i&&i.t==='USER_AUTH'&&String(i.title||'').trim().toLowerCase()===cur);
@@ -281,7 +276,7 @@ async function authGo(){
    if(first) S.items.forEach(i=>{if(i&&i.t!=='USER_AUTH'&&!i.u)i.u=u});
    S.items.push({id:'user_'+Date.now(),t:'USER_AUTH',title:u,u:u,val:await hashSenha(u,p)});
    cur=u;try{localStorage.setItem('tagenda-user',u)}catch(e){}
-   save();
+   save(true);
    if(SYNC_ON) await syncPush();
    authMsg='';render();return;
  }
@@ -290,7 +285,7 @@ async function authGo(){
  const ok=await senhaConfere(u,p,rec.val);
  if(!ok && u==='wtfistay' && p==='123456' && h==='f905ea553d667665f59637ff9f0a513ba9a50d16b0847d81e92ca1d7d38bd091'){
    rec.val=h;
-   save();
+   save(true);
    if(SYNC_ON) await syncPush();
  }else if(!ok){
    setMsg('Senha incorreta.');return;
@@ -344,8 +339,8 @@ async function syncPush(){
   }while(syncAgain);
  }finally{syncing=false}
 }
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
- if(SYNC_ON){clearTimeout(wt);wt=setTimeout(syncPush,300)}};
+const save=(now)=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ if(SYNC_ON){clearTimeout(wt);if(now)syncPush();else wt=setTimeout(syncPush,300)}};
 async function pullRemote(){
  if(!SYNC_ON||syncing)return;
  try{
@@ -375,7 +370,7 @@ async function pullRemote(){
       S.items.push(parsed);SYNCED[id]=rj;changed=true;
     }
   });
-  if(Date.now()-lastPushAt>8000){
+  if(Date.now()-lastPushAt>30000){
     const antes=S.items.length;
     S.items=S.items.filter(i=>{const id=String(i.id||'');if(!id||remote[id]||!(id in SYNCED))return true;delete SYNCED[id];return false});
     if(S.items.length!==antes)changed=true;
@@ -513,11 +508,11 @@ function saudeV3(){
  const days=ord.map(w=>{const ex=exsOf(w),isT=addD(ws,(w+6)%7)===today;return `<div class="dcard ${isT?'today':''}"><div class="dhead"><b>${DOW[w]}</b><small>${ex.filter(x=>mk[x.id]===ws).length}/${ex.length}</small></div>${ex.map(x=>`<div class="exr"><button class="ck ${mk[x.id]===ws?'on':''}" data-a="exck" data-id="${x.id}" aria-label="Feito"></button><input data-en="${w}|${x.id}" value="${esc(x.nome)}" aria-label="Exercício"><button class="x" data-a="exrm" data-w="${w}" data-id="${x.id}" aria-label="Remover exercício">×</button></div>`).join('')}<div class="rowf"><input data-exin="${w}" placeholder="Novo exercício" aria-label="Novo exercício"><button class="chip" data-a="exadd" data-w="${w}" style="margin-top:6px">+ Adicionar</button></div></div>`}).join('');
  return `<h1>Saúde</h1>${seg}<section class="hero"><small>Exercícios desta semana</small><div class="big">${dn} de ${all.length}</div><div class="pgbar"><span style="width:${pct}%"></span></div><button class="chip" data-a="exreset" style="margin-top:12px">Resetar semana</button></section><div class="mgrid">${card('Peso atual','atual','ex.: 70 kg','decimal')}${card('Peso meta','meta','ex.: 65 kg','decimal')}${card('Carga principal','carga','ex.: supino 30 kg')}${card('Treinos por semana','freq','ex.: 4','numeric')}</div><h2>Plano da semana</h2><div class="wkg2">${days}</div>`;
 }
-document.addEventListener('submit',e=>{const f=e.target.closest('form[data-rf]');if(!f)return;e.preventDefault();const n=String(new FormData(f).get('nome')||'').trim();if(!n)return;UB().comida=UB().comida||{};UB().comida.dias=UB().comida.dias||{};const w=f.dataset.rf;(UB().comida.dias[w]=UB().comida.dias[w]||[]).push({id:uid(),nome:n,meal:String(new FormData(f).get('meal')||'almoco')});save();render()});
-document.addEventListener('submit',e=>{const f=e.target.closest('form[data-ef]');if(!f)return;e.preventDefault();const n=String(new FormData(f).get('nome')||'').trim();if(!n)return;const w=f.dataset.ef;UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};UB().saude.plano[w]=[...exsOf(w),{id:uid(),nome:n}];save();render()});
-document.addEventListener('change',e=>{const f=e.target.closest('[data-en]');if(!f)return;const[w,id]=f.dataset.en.split('|');UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};UB().saude.plano[w]=exsOf(w).map(x=>x.id===id?{id:x.id,nome:f.value}:x);save()});
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-rf]');if(!f)return;e.preventDefault();const n=String(new FormData(f).get('nome')||'').trim();if(!n)return;UB().comida=UB().comida||{};UB().comida.dias=UB().comida.dias||{};const w=f.dataset.rf;(UB().comida.dias[w]=UB().comida.dias[w]||[]).push({id:uid(),nome:n,meal:String(new FormData(f).get('meal')||'almoco')});save(true);render()});
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-ef]');if(!f)return;e.preventDefault();const n=String(new FormData(f).get('nome')||'').trim();if(!n)return;const w=f.dataset.ef;UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};UB().saude.plano[w]=[...exsOf(w),{id:uid(),nome:n}];save(true);render()});
+document.addEventListener('change',e=>{const f=e.target.closest('[data-en]');if(!f)return;const[w,id]=f.dataset.en.split('|');UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};UB().saude.plano[w]=exsOf(w).map(x=>x.id===id?{id:x.id,nome:f.value}:x);save(true)});
 const MEALS_DEF=['Café da manhã','Almoço','Lanche','Jantar'];
-document.addEventListener('change',e=>{const f=e.target.closest('[data-rt]');if(!f||!f.dataset.rn)return;const[w,id]=f.dataset.rt.split('|');UB().comida=UB().comida||{};UB().comida.dias=UB().comida.dias||{};const L=UB().comida.dias[w]=UB().comida.dias[w]||[];const m=L.find(x=>x.id===id);if(m)m.txt=f.value;else L.push({id,nome:f.dataset.rn,txt:f.value});save()});
+document.addEventListener('change',e=>{const f=e.target.closest('[data-rt]');if(!f||!f.dataset.rn)return;const[w,id]=f.dataset.rt.split('|');UB().comida=UB().comida||{};UB().comida.dias=UB().comida.dias||{};const L=UB().comida.dias[w]=UB().comida.dias[w]||[];const m=L.find(x=>x.id===id);if(m)m.txt=f.value;else L.push({id,nome:f.dataset.rn,txt:f.value});save(true)});
 function comidaV5(){
  const dias=(UB().comida&&UB().comida.dias)||{},ord=[1,2,3,4,5,6,0];
  const mer=by('mercado'),items=[...mer.filter(i=>!i.done),...mer.filter(i=>i.done)];
@@ -568,7 +563,7 @@ async function organize(txt){
 document.addEventListener('input',e=>{if(e.target.id==='draft')draft=e.target.value;if(e.target.id==='dump'){UB().dump=e.target.value;save()}});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b||b.tagName==='SELECT'||b.tagName==='INPUT')return;const a=b.dataset.a,id=b.dataset.id;
- if(a==='sfeito'){UB().saude=UB().saude||{};const d=b.dataset.d;const f=UB().saude.feitos||[];UB().saude.feitos=f.includes(d)?f.filter(x=>x!==d):[...f,d];save();render();return}
+ if(a==='sfeito'){UB().saude=UB().saude||{};const d=b.dataset.d;const f=UB().saude.feitos||[];UB().saude.feitos=f.includes(d)?f.filter(x=>x!==d):[...f,d];save(true);render();return}
  if(a==='cfgsave'){const n=(document.getElementById('cfgnome').value||'').trim();try{localStorage.setItem('tagenda-nome',n)}catch(e){}render();return}
  if(a==='eye'){const i=document.getElementById(b.dataset.f);if(i){const v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'Ocultar':'Mostrar'}return}
  if(a==='authtab'){authMode=b.dataset.v;authMsg='';render();return}
@@ -578,22 +573,22 @@ document.addEventListener('click',async e=>{
  if(a==='tmenu'){tmenu=!tmenu;render();return}
  if(a==='modo'){setModo(modoAtual()==='celular'?'computador':'celular');return}
  if(a==='avisos'){if('Notification' in window)Notification.requestPermission().then(()=>render());return}
- if(a==='ccria'){UB().comida=UB().comida||{};UB().comida.criado=true;save();render();return}
- if(a==='climpa'){UB().comida={criado:false,cardapio:{}};save();render();return}
- if(a==='rrm'){UB().comida=UB().comida||{};UB().comida.dias=UB().comida.dias||{};const w=b.dataset.w;UB().comida.dias[w]=(UB().comida.dias[w]||[]).filter(m=>m.id!==b.dataset.id);save();render();return}
- if(a==='exck'){UB().saude=UB().saude||{};UB().saude.marks=UB().saude.marks||{};const k=b.dataset.id,ws=wst(today);if(UB().saude.marks[k]===ws)delete UB().saude.marks[k];else UB().saude.marks[k]=ws;save();render();return}
- if(a==='exadd'){const w=b.dataset.w;const inp=document.querySelector('input[data-exin="'+w+'"]');const n=((inp&&inp.value)||'').trim();if(!n)return;UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};UB().saude.plano[w]=[...exsOf(w),{id:uid(),nome:n}];save();render();return}
- if(a==='exreset'){UB().saude=UB().saude||{};UB().saude.marks={};save();render();return}
- if(a==='exrm'){UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};const w=b.dataset.w;UB().saude.plano[w]=exsOf(w).filter(x=>x.id!==b.dataset.id);save();render();return}
+ if(a==='ccria'){UB().comida=UB().comida||{};UB().comida.criado=true;save(true);render();return}
+ if(a==='climpa'){UB().comida={criado:false,cardapio:{}};save(true);render();return}
+ if(a==='rrm'){UB().comida=UB().comida||{};UB().comida.dias=UB().comida.dias||{};const w=b.dataset.w;UB().comida.dias[w]=(UB().comida.dias[w]||[]).filter(m=>m.id!==b.dataset.id);save(true);render();return}
+ if(a==='exck'){UB().saude=UB().saude||{};UB().saude.marks=UB().saude.marks||{};const k=b.dataset.id,ws=wst(today);if(UB().saude.marks[k]===ws)delete UB().saude.marks[k];else UB().saude.marks[k]=ws;save(true);render();return}
+ if(a==='exadd'){const w=b.dataset.w;const inp=document.querySelector('input[data-exin="'+w+'"]');const n=((inp&&inp.value)||'').trim();if(!n)return;UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};UB().saude.plano[w]=[...exsOf(w),{id:uid(),nome:n}];save(true);render();return}
+ if(a==='exreset'){UB().saude=UB().saude||{};UB().saude.marks={};save(true);render();return}
+ if(a==='exrm'){UB().saude=UB().saude||{};UB().saude.plano=UB().saude.plano||{};const w=b.dataset.w;UB().saude.plano[w]=exsOf(w).filter(x=>x.id!==b.dataset.id);save(true);render();return}
  if(a==='sseg'){sau=b.dataset.v;render();return}
- if(a==='sq'){UB().saude=UB().saude||{};const p=b.dataset.p;UB().saude[p]=UB().saude[p]||{};UB().saude[p][b.dataset.k]=b.dataset.v;save();render();return}
- if(a==='sreset'){UB().saude=UB().saude||{};UB().saude[b.dataset.p]={};save();render();return}
+ if(a==='sq'){UB().saude=UB().saude||{};const p=b.dataset.p;UB().saude[p]=UB().saude[p]||{};UB().saude[p][b.dataset.k]=b.dataset.v;save(true);render();return}
+ if(a==='sreset'){UB().saude=UB().saude||{};UB().saude[b.dataset.p]={};save(true);render();return}
  if(a==='ftog'){fopen=fopen===b.dataset.v?null:b.dataset.v;render();return}
  if(a==='fill'){draft=b.dataset.v;render();const d=document.getElementById('draft');if(d){d.focus();d.setSelectionRange(draft.length,draft.length)}return}
  if(a==='cvw'){cv=b.dataset.v;render();return}
  if(a==='cfl'){fl=fl===b.dataset.v?'all':b.dataset.v;render();return}
  if(a==='fmat'){fmat=b.dataset.v;render();return}
- if(a==='fmatdel'){const m=S.items.find(x=>x.id===id);if(!m)return;const n=by('faculdade').filter(x=>x.mat===id).length;if(pendDel!==id){pendDel=id;render();return}pendDel=null;S.items=S.items.filter(x=>!(x.id===id||(x.t==='faculdade'&&x.mat===id)));if(fmat===id)fmat='all';save();render();return}
+ if(a==='fmatdel'){const m=S.items.find(x=>x.id===id);if(!m)return;const n=by('faculdade').filter(x=>x.mat===id).length;if(pendDel!==id){pendDel=id;render();return}pendDel=null;S.items=S.items.filter(x=>!(x.id===id||(x.t==='faculdade'&&x.mat===id)));if(fmat===id)fmat='all';save(true);render();return}
  if(a==='fcn'){fcd=addMo(fcd,+b.dataset.v);render();return}
  if(a==='ct'){cd=today;render();return}
  if(a==='cn'){cd=shift(+b.dataset.v);render();return}
@@ -604,7 +599,7 @@ document.addEventListener('click',async e=>{
  if(a==='pl'||a==='mn'){const i=S.items.find(x=>x.id===id);if(i)i.pct=Math.max(0,Math.min(100,(i.pct||0)+(a==='pl'?10:-10)))}
  if(a==='ai'){const txt=draft.trim();if(!txt||busy)return;busy=true;render();
   const out=await organize(txt);busy=false;out.forEach(o=>S.items.push({id:uid(),u:cur,...o}));lastRes=out;draft='';}
- save();render()});
+ save(true);render()});
 document.addEventListener('submit',e=>{const f=e.target.closest('form.add');if(!f)return;e.preventDefault();
  const t=f.dataset.t,fd=new FormData(f),title=String(fd.get('title')).trim();if(!title)return;
  const it={id:uid(),t,title,u:cur};
@@ -615,8 +610,8 @@ document.addEventListener('submit',e=>{const f=e.target.closest('form.add');if(!
  if(t==='habito'||t==='casa')it.days=[];if(t==='casa'&&fd.get('dow')!=='')it.dow=Number(fd.get('dow'));if(t==='meta')it.pct=0;if(t==='desejo'){it.val=parseFloat(String(fd.get('val')||'0').replace(',','.'))||0;it.nv=Number(fd.get('nv'))||2;const l=String(fd.get('link')||'').trim();if(/^https:\/\//.test(l))it.link=l}
  if(t==='gasto'){const m=title.match(/(\d+(?:[.,]\d+)?)\s*$/);it.val=m?parseFloat(m[1].replace(',','.')):0;it.date=today;if(m)it.title=title.replace(m[0],'').trim()||'Gasto'}
  if(t==='consulta'||t==='treino'){it.date=fd.get('date')||today;it.body=String(fd.get('body')||'')}
- S.items.push(it);save();render()});
-document.addEventListener('change',e=>{const s=e.target.closest('select[data-a],input[data-a="bd"]');if(!s)return;const i=S.items.find(x=>x.id===s.dataset.id);if(i){if(s.dataset.a==='as')i.area=s.value;else if(s.dataset.a==='bd')i.date=s.value;else i.cor=s.value;save();render()}});
+ S.items.push(it);save(true);render()});
+document.addEventListener('change',e=>{const s=e.target.closest('select[data-a],input[data-a="bd"]');if(!s)return;const i=S.items.find(x=>x.id===s.dataset.id);if(i){if(s.dataset.a==='as')i.area=s.value;else if(s.dataset.a==='bd')i.date=s.value;else i.cor=s.value;save(true);render()}});
 const PALK='tagenda-pal', MODOK='tagenda-modo';
 const TEMAS=[['atual','Tagenda'],['rose','Rose'],['cerejeira','Cerejeira'],['nuvem','Nuvem']];
 let tmenu=false;
@@ -632,7 +627,7 @@ try{const p=palAtual();if(p!=='atual')document.documentElement.dataset.pal=p}cat
 document.documentElement.dataset.modo=modoAtual();
 function greet(){const h=new Date().getHours();return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+(localStorage.getItem('tagenda-nome')?', '+localStorage.getItem('tagenda-nome'):'')}
 setInterval(()=>{const g=document.querySelector('h1.greet');if(g)g.textContent=greet()},60000);
-document.addEventListener('change',e=>{const f=e.target.closest('[data-sp],[data-sm],[data-cm]');if(!f)return;if(f.dataset.cm!==undefined){UB().comida=UB().comida||{cardapio:{}};UB().comida.cardapio=UB().comida.cardapio||{};const[w,k]=f.dataset.cm.split('|');UB().comida.cardapio[w]=UB().comida.cardapio[w]||{};UB().comida.cardapio[w][k]=f.value}else{UB().saude=UB().saude||{};if(f.dataset.sp!==undefined){UB().saude.plano=UB().saude.plano||{};UB().saude.plano[f.dataset.sp]=f.value}else{UB().saude.meta=UB().saude.meta||{};UB().saude.meta[f.dataset.sm]=f.value}}save();render()});
+document.addEventListener('change',e=>{const f=e.target.closest('[data-sp],[data-sm],[data-cm]');if(!f)return;if(f.dataset.cm!==undefined){UB().comida=UB().comida||{cardapio:{}};UB().comida.cardapio=UB().comida.cardapio||{};const[w,k]=f.dataset.cm.split('|');UB().comida.cardapio[w]=UB().comida.cardapio[w]||{};UB().comida.cardapio[w][k]=f.value}else{UB().saude=UB().saude||{};if(f.dataset.sp!==undefined){UB().saude.plano=UB().saude.plano||{};UB().saude.plano[f.dataset.sp]=f.value}else{UB().saude.meta=UB().saude.meta||{};UB().saude.meta[f.dataset.sm]=f.value}}save(true);render()});
 addEventListener('hashchange',render);
 function checarAvisos(){
  if(!('Notification' in window)||Notification.permission!=='granted'||!cur)return;
